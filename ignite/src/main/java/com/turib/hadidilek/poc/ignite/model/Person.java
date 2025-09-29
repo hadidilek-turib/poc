@@ -20,16 +20,16 @@ public class Person implements Serializable {
   @QuerySqlField
   private int field1;
 
-  @QuerySqlField
+  @QuerySqlField(index = true)
   private String field2;
 
-  @QuerySqlField
+  @QuerySqlField(index = true)
   private long field3;
 
-  @QuerySqlField
+  @QuerySqlField(index = true)
   private BigDecimal field4;
 
-  @QuerySqlField
+  @QuerySqlField(index = true)
   private LocalDate field5;
 
   @QuerySqlField
