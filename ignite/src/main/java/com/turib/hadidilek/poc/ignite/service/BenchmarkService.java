@@ -12,6 +12,7 @@ import org.springframework.util.StopWatch.TaskInfo;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.LongSummaryStatistics;
@@ -43,10 +44,10 @@ public class BenchmarkService {
       Person person = Person.builder()
           .field1(id)
           .field2("field2-" + id)
-          .field3("field3-" + id)
-          .field4(id * 1000L)
-          .field5(BigDecimal.valueOf(id * 1.5))
-          .field6(LocalDate.now().plusDays(id))
+          .field3(id * 1000L)
+          .field4(BigDecimal.valueOf(id * 1.5))
+          .field5(LocalDate.now().plusDays(id))
+          .field6(LocalDateTime.now().plusDays(id))
           .field7("field7-" + id)
           .field8("field8-" + id)
           .field9("field9-" + id)
@@ -80,6 +81,19 @@ public class BenchmarkService {
 
     reset();
 
+    IgniteBiPredicate<Integer, BinaryObject> predicate = (key, person) -> true;
+    String sql = "SELECT _key, _val FROM person " +
+        "ORDER BY " +
+        "field2 DESC, " +
+        "field3 DESC, " +
+        "field4 DESC, " +
+        "field5 DESC" +
+        "";
+    System.out.printf("SQL: %s\n", sql);
+
+    int limit = 200;
+    String sqlPagingBase = String.format("%s LIMIT %d", sql, limit);
+
     BenchmarkCollector benchmarkCollector = new BenchmarkCollector();
     int totalCount = 0;
     for (int step = 0; step < stepCount; step++) {
@@ -92,16 +106,9 @@ public class BenchmarkService {
       String stepInfo = String.format("step %02d - total: %d", step, totalCount);
       System.out.println(stepInfo);
 
-      IgniteBiPredicate<Integer, BinaryObject> predicate = (key, person) -> true;
-      String sql = "SELECT _key, _val FROM person " +
-          "ORDER BY " +
-          "field3 DESC, " +
-          "field4 DESC, " +
-          "field5 DESC" +
-          "";
-
       for (int i = 0; i < iterations; i++) {
         System.out.printf("Iteration %d \n", i);
+
         ScanQuery<Integer, BinaryObject> scanQuery = new ScanQuery();
         scanQuery.setFilter(predicate);
         scanQuery.setPageSize(1024);
@@ -116,10 +123,25 @@ public class BenchmarkService {
               }
             });
 
+        String sqlPaging = sqlPagingBase + " OFFSET " + i * limit;
+        System.out.printf("SQL Paging: %s\n", sqlPaging);
+        SqlFieldsQuery sqlFieldsQueryWithPaging = new SqlFieldsQuery(sqlPaging);
+        sqlFieldsQueryWithPaging.setPageSize(1024);
+        sqlFieldsQueryWithPaging.setLocal(false);
+        taskName = String.format("%s - sql-paging", stepInfo);
+        benchmarkCollector.timed(
+            taskName,
+            () -> {
+              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQueryWithPaging)) {
+                cursor.spliterator().forEachRemaining(e -> {
+                });
+              }
+            });
+
         SqlFieldsQuery sqlFieldsQuery = new SqlFieldsQuery(sql);
         sqlFieldsQuery.setPageSize(1024);
         sqlFieldsQuery.setLocal(false);
-        taskName = String.format("%s - sql", stepInfo);
+        taskName = String.format("%s - sql-full", stepInfo);
         benchmarkCollector.timed(
             taskName,
             () -> {
@@ -142,14 +164,16 @@ public class BenchmarkService {
   }
 
   private static void printCsv(Map<String, List<TaskInfo>> stats) {
-    System.out.println("Count(x1000)\tScan(ms)\tSQL(ms)\n");
+    System.out.println("Count(x1000)\tScan(ms)\tSQL-Full(ms)\tSQL-Page(ms)");
     for (var entry : stats.entrySet()) {
       if (entry.getKey().endsWith("scan")) {
-        System.out.printf("%s\t%.2f\t",
-            entry.getKey().replaceAll(".*total:\\s*(\\d+).*", "$1"),
-            summary(entry.getValue()).getAverage());
-      } else {
-        System.out.printf("%.2f\n", summary(entry.getValue()).getAverage());
+        System.out.printf("%s\t", entry.getKey().replaceAll(".*total:\\s*(\\d+).*", "$1"));
+        System.out.printf("%.2f\t", summary(entry.getValue()).getAverage());
+      } else if (entry.getKey().endsWith("sql-full")) {
+        System.out.printf("%.2f\t", summary(entry.getValue()).getAverage());
+      } else if (entry.getKey().endsWith("sql-paging")) {
+        System.out.printf("%.2f\t", summary(entry.getValue()).getAverage());
+        System.out.println();
       }
     }
   }

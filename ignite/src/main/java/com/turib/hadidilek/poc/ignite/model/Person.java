@@ -9,6 +9,7 @@ import org.apache.ignite.cache.query.annotations.QuerySqlField;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Data
 @Builder
@@ -23,16 +24,16 @@ public class Person implements Serializable {
   private String field2;
 
   @QuerySqlField
-  private String field3;
+  private long field3;
 
   @QuerySqlField
-  private long field4;
+  private BigDecimal field4;
 
   @QuerySqlField
-  private BigDecimal field5;
+  private LocalDate field5;
 
   @QuerySqlField
-  private LocalDate field6;
+  private LocalDateTime field6;
 
   @QuerySqlField
   private String field7;
