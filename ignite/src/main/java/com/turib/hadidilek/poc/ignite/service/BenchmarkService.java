@@ -86,8 +86,8 @@ public class BenchmarkService {
         "ORDER BY " +
         "field2 DESC, " +
         "field3 DESC, " +
-        "field4 DESC " +
-//        "field5 DESC" +
+        "field4 DESC, " +
+        "field5 DESC" +
         "";
     System.out.printf("SQL: %s\n", sql);
 
