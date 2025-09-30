@@ -7,8 +7,15 @@ import lombok.Setter;
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteCache;
 import org.apache.ignite.binary.BinaryObject;
+import org.apache.ignite.cache.QueryEntity;
+import org.apache.ignite.cache.QueryIndex;
+import org.apache.ignite.cache.QueryIndexType;
 import org.apache.ignite.configuration.CacheConfiguration;
+import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
+
+import java.util.LinkedHashMap;
+import java.util.List;
 
 import static com.turib.hadidilek.poc.ignite.config.CacheContext.Cache.PERSON_SCAN;
 import static com.turib.hadidilek.poc.ignite.config.CacheContext.Cache.PERSON_SQL;
@@ -72,11 +79,54 @@ public class CacheContext {
 
       case PERSON_SQL: {
         CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
-        cacheCfg.setIndexedTypes(Integer.class, Person.class);
+//        cacheCfg.setIndexedTypes(Integer.class, Person.class);
         cacheCfg.setStoreKeepBinary(true);
+
+        QueryEntity entity = new QueryEntity();
+        entity.setKeyType(Integer.class.getName());
+        entity.setValueType(Person.class.getName());
+        entity.setTableName("PERSON");
+        entity.setFields(buildFields());
+        entity.setIndexes(buildIndexes());
+        cacheCfg.setQueryEntities(List.of(entity));
+
         PERSON_SQL.setCache(client.getOrCreateCache(cacheCfg));
         break;
       }
     }
+  }
+
+  private static @NotNull List<QueryIndex> buildIndexes() {
+    LinkedHashMap<String, Boolean> compositeIdxFields = new LinkedHashMap<>();
+    compositeIdxFields.put("field2", true);  // ASC
+    compositeIdxFields.put("field3", true);  // ASC
+    compositeIdxFields.put("field4", true);  // ASC
+    compositeIdxFields.put("field5", true);  // ASC
+    QueryIndex compositeIdx = new QueryIndex(compositeIdxFields, QueryIndexType.SORTED).setName("idx2345");
+
+    List<QueryIndex> indexes = List.of(
+        new QueryIndex("field2"),
+        new QueryIndex("field3"),
+        new QueryIndex("field4"),
+        new QueryIndex("field5")
+//        compositeIdx
+    );
+
+    return indexes;
+  }
+
+  private static LinkedHashMap<String, String> buildFields() {
+    LinkedHashMap<String, String> fields = new LinkedHashMap<>();
+    fields.put("field1", "java.lang.Integer");
+    fields.put("field2", "java.lang.String");
+    fields.put("field3", "java.lang.Long");
+    fields.put("field4", "java.math.BigDecimal");
+    fields.put("field5", "java.time.LocalDate");
+    fields.put("field6", "java.time.LocalDateTime");
+    fields.put("field7", "java.lang.String");
+    fields.put("field8", "java.lang.String");
+    fields.put("field9", "java.lang.String");
+    fields.put("field10", "java.lang.String");
+    return fields;
   }
 }
