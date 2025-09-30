@@ -142,10 +142,10 @@ public class BenchmarkService {
                 all.stream()
                     .sorted(
                         Comparator
-                            .comparing((Cache.Entry<Integer, BinaryObject> e) -> (String) e.getValue().field("field2"), Comparator.reverseOrder())
-                            .thenComparing(e -> (Long) e.getValue().field("field3"), Comparator.reverseOrder())
-                            .thenComparing(e -> (BigDecimal) e.getValue().field("field4"), Comparator.reverseOrder())
-                            .thenComparing(e -> (LocalDate) e.getValue().field("field5"), Comparator.reverseOrder()))
+                            .comparing((Cache.Entry<Integer, BinaryObject> e) -> (String) e.getValue().field("field2"))
+                            .thenComparing(e -> (Long) e.getValue().field("field3"))
+                            .thenComparing(e -> (BigDecimal) e.getValue().field("field4"))
+                            .thenComparing(e -> (LocalDate) e.getValue().field("field5")))
                     .skip(skip)
                     .limit(limit)
                     .forEach(e -> {
