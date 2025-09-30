@@ -101,10 +101,10 @@ public class BenchmarkService {
         "AND field4 < 200000 " +
         "AND field5 > TIMESTAMP '2025-11-10 00:00:00.000' " +
         "ORDER BY " +
-        "field2 DESC, " +
-        "field3 DESC, " +
-        "field4 DESC, " +
-        "field5 DESC" +
+        "field2 ASC, " +
+        "field3 ASC, " +
+        "field4 ASC, " +
+        "field5 ASC" +
         "";
     System.out.printf("SQL: %s\n", sql);
 
