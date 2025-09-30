@@ -85,8 +85,8 @@ public class BenchmarkService {
     String sql = "SELECT _key, _val FROM person " +
         "ORDER BY " +
         "field2 DESC, " +
-        "field3 DESC " +
-//        "field4 DESC, " +
+        "field3 DESC, " +
+        "field4 DESC " +
 //        "field5 DESC" +
         "";
     System.out.printf("SQL: %s\n", sql);
