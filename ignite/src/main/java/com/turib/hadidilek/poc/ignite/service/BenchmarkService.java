@@ -13,6 +13,7 @@ import org.springframework.util.StopWatch.TaskInfo;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.LongSummaryStatistics;
@@ -81,8 +82,23 @@ public class BenchmarkService {
 
     reset();
 
-    IgniteBiPredicate<Integer, BinaryObject> predicate = (key, person) -> true;
+    IgniteBiPredicate<Integer, BinaryObject> predicate = (key, person) -> {
+      String field2 = person.field("field2");
+      Long field3 = person.field("field3");
+      BigDecimal field4 = person.field("field4");
+      LocalDate field5 = person.field("field5");
+      return field2.compareTo("field2-3000") > 0
+          && field3 < 100000000L
+          && field4.compareTo(BigDecimal.valueOf(200000)) < 0
+          && field5.compareTo(LocalDate.of(2025, 11, 10)) > 0;
+    };
+    
     String sql = "SELECT _key, _val FROM person " +
+        "WHERE " +
+        "field2 > 'field2-3000' " +
+        "AND field3 < 100000000 " +
+        "AND field4 < 200000 " +
+        "AND field5 > TIMESTAMP '2025-11-10 00:00:00.000' " +
         "ORDER BY " +
         "field2 DESC, " +
         "field3 DESC, " +
