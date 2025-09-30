@@ -10,11 +10,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StopWatch;
 import org.springframework.util.StopWatch.TaskInfo;
 
+import javax.cache.Cache;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.LongSummaryStatistics;
 import java.util.Map;
@@ -92,7 +93,7 @@ public class BenchmarkService {
           && field4.compareTo(BigDecimal.valueOf(200000)) < 0
           && field5.compareTo(LocalDate.of(2025, 11, 10)) > 0;
     };
-    
+
     String sql = "SELECT _key, _val FROM person " +
         "WHERE " +
         "field2 > 'field2-3000' " +
@@ -125,26 +126,57 @@ public class BenchmarkService {
       for (int i = 0; i < iterations; i++) {
         System.out.printf("Iteration %d \n", i);
 
+        int skip = i * limit;
+
         ScanQuery<Integer, BinaryObject> scanQuery = new ScanQuery();
         scanQuery.setFilter(predicate);
         scanQuery.setPageSize(1024);
         scanQuery.setLocal(false);
-        String taskName = String.format("%s - scan", stepInfo);
+        String taskName = String.format("%s - 1-scan+sort", stepInfo);
         benchmarkCollector.timed(
             taskName,
             () -> {
               try (var cursor = PERSON_SCAN.getCache().withKeepBinary().query(scanQuery)) {
-                cursor.spliterator().forEachRemaining(e -> {
-                });
+                List all = cursor.getAll();
+                System.out.printf("Scan count: %d\n", all.size());
+                all.stream()
+                    .sorted(
+                        Comparator
+                            .comparing((Cache.Entry<Integer, BinaryObject> e) -> (String) e.getValue().field("field2"), Comparator.reverseOrder())
+                            .thenComparing(e -> (Long) e.getValue().field("field3"), Comparator.reverseOrder())
+                            .thenComparing(e -> (BigDecimal) e.getValue().field("field4"), Comparator.reverseOrder())
+                            .thenComparing(e -> (LocalDate) e.getValue().field("field5"), Comparator.reverseOrder()))
+                    .skip(skip)
+                    .limit(limit)
+                    .forEach(e -> {
+                    });
               }
             });
 
-        String sqlPaging = sqlPagingBase + " OFFSET " + i * limit;
+        SqlFieldsQuery sqlFieldsQuery = new SqlFieldsQuery(sql);
+        sqlFieldsQuery.setPageSize(1024);
+        sqlFieldsQuery.setLocal(false);
+        taskName = String.format("%s - 2-sql-full", stepInfo);
+        benchmarkCollector.timed(
+            taskName,
+            () -> {
+              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQuery)) {
+                List all = cursor.getAll();
+                System.out.printf("SQL count: %d\n", all.size());
+                all.stream()
+                    .skip(skip)
+                    .limit(limit)
+                    .forEach(e -> {
+                    });
+              }
+            });
+
+        String sqlPaging = sqlPagingBase + " OFFSET " + skip;
         System.out.printf("SQL Paging: %s\n", sqlPaging);
         SqlFieldsQuery sqlFieldsQueryWithPaging = new SqlFieldsQuery(sqlPaging);
         sqlFieldsQueryWithPaging.setPageSize(1024);
         sqlFieldsQueryWithPaging.setLocal(false);
-        taskName = String.format("%s - sql-paging", stepInfo);
+        taskName = String.format("%s - 3-scan+sql-paging", stepInfo);
         benchmarkCollector.timed(
             taskName,
             () -> {
@@ -152,16 +184,7 @@ public class BenchmarkService {
                 cursor.spliterator().forEachRemaining(e -> {
                 });
               }
-            });
-
-        SqlFieldsQuery sqlFieldsQuery = new SqlFieldsQuery(sql);
-        sqlFieldsQuery.setPageSize(1024);
-        sqlFieldsQuery.setLocal(false);
-        taskName = String.format("%s - sql-full", stepInfo);
-        benchmarkCollector.timed(
-            taskName,
-            () -> {
-              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQuery)) {
+              try (var cursor = PERSON_SCAN.getCache().withKeepBinary().query(scanQuery)) {
                 cursor.spliterator().forEachRemaining(e -> {
                 });
               }
@@ -180,14 +203,14 @@ public class BenchmarkService {
   }
 
   private static void printCsv(Map<String, List<TaskInfo>> stats) {
-    System.out.println("Count(x1000)\tScan(ms)\tSQL-Full(ms)\tSQL-Page(ms)");
+    System.out.println("Count(x1000)\tscan+sort(ms)\tsql-full(ms)\tscan+sql-paging(ms)");
     for (var entry : stats.entrySet()) {
-      if (entry.getKey().endsWith("scan")) {
+      if (entry.getKey().endsWith("1-scan+sort")) {
         System.out.printf("%s\t", entry.getKey().replaceAll(".*total:\\s*(\\d+).*", "$1"));
         System.out.printf("%.2f\t", summary(entry.getValue()).getAverage());
-      } else if (entry.getKey().endsWith("sql-full")) {
+      } else if (entry.getKey().endsWith("2-sql-full")) {
         System.out.printf("%.2f\t", summary(entry.getValue()).getAverage());
-      } else if (entry.getKey().endsWith("sql-paging")) {
+      } else if (entry.getKey().endsWith("3-scan+sql-paging")) {
         System.out.printf("%.2f\t", summary(entry.getValue()).getAverage());
         System.out.println();
       }
