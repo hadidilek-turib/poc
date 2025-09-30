@@ -108,8 +108,8 @@ public class CacheContext {
         new QueryIndex("field2"),
         new QueryIndex("field3"),
         new QueryIndex("field4"),
-        new QueryIndex("field5")
-//        compositeIdx
+        new QueryIndex("field5"),
+        compositeIdx
     );
 
     return indexes;
