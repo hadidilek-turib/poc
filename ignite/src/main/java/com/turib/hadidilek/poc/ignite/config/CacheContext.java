@@ -99,9 +99,9 @@ public class CacheContext {
   private static @NotNull List<QueryIndex> buildIndexes() {
     LinkedHashMap<String, Boolean> compositeIdxFields = new LinkedHashMap<>();
     compositeIdxFields.put("field2", true);  // ASC
-//    compositeIdxFields.put("field3", true);  // ASC
-//    compositeIdxFields.put("field4", true);  // ASC
-//    compositeIdxFields.put("field5", true);  // ASC
+    compositeIdxFields.put("field3", true);  // ASC
+    compositeIdxFields.put("field4", true);  // ASC
+    compositeIdxFields.put("field5", true);  // ASC
     QueryIndex compositeIdx = new QueryIndex(compositeIdxFields, QueryIndexType.SORTED).setName("idx2345");
 
     List<QueryIndex> indexes = List.of(

@@ -84,8 +84,8 @@ public class BenchmarkService {
     IgniteBiPredicate<Integer, BinaryObject> predicate = (key, person) -> true;
     String sql = "SELECT _key, _val FROM person " +
         "ORDER BY " +
-        "field2 DESC" +
-//        "field3 DESC, " +
+        "field2 DESC, " +
+        "field3 DESC " +
 //        "field4 DESC, " +
 //        "field5 DESC" +
         "";
