@@ -163,19 +163,19 @@ public class BenchmarkService {
                   });
             });
 
-String sqlPaging = sqlPagingBase + " OFFSET " + skip;
-System.out.printf("SQL Paging: %s\n", sqlPaging);
-SqlFieldsQuery sqlFieldsQueryWithPaging = new SqlFieldsQuery(sqlPaging);
-sqlFieldsQueryWithPaging.setPageSize(1024);
-sqlFieldsQueryWithPaging.setLocal(false);
+        String sqlPaging = sqlPagingBase + " OFFSET " + skip;
+        System.out.printf("SQL Paging: %s\n", sqlPaging);
+        SqlFieldsQuery sqlFieldsQueryWithPaging = new SqlFieldsQuery(sqlPaging);
+        sqlFieldsQueryWithPaging.setPageSize(1024);
+        sqlFieldsQueryWithPaging.setLocal(false);
         taskName = String.format("%s - 3-sql-page", stepInfo);
         benchmarkCollector.timed(
             taskName,
             () -> {
-try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQueryWithPaging)) {
-  cursor.spliterator().forEachRemaining(e -> {
-  });
-}
+              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQueryWithPaging)) {
+                cursor.spliterator().forEachRemaining(e -> {
+                });
+              }
             });
 
         SqlFieldsQuery sqlFieldsQuery = new SqlFieldsQuery(sql);
