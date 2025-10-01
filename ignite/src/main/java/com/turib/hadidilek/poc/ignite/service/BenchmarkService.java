@@ -49,7 +49,7 @@ public class BenchmarkService {
           .field2("field2-" + id % 10)
           .field3(1000L * (id % 10))
           .field4(BigDecimal.valueOf((id % 100) * 1.5))
-          .field5(LocalDate.now().plusDays(id))
+          .field5(LocalDate.now().plusDays(id % 100))
           .field6(LocalDateTime.now().plusDays(id))
           .field7("field7-" + id)
           .field8("field8-" + id)
@@ -163,19 +163,19 @@ public class BenchmarkService {
                   });
             });
 
-        String sqlPaging = sqlPagingBase + " OFFSET " + skip;
-        System.out.printf("SQL Paging: %s\n", sqlPaging);
-        SqlFieldsQuery sqlFieldsQueryWithPaging = new SqlFieldsQuery(sqlPaging);
-        sqlFieldsQueryWithPaging.setPageSize(1024);
-        sqlFieldsQueryWithPaging.setLocal(false);
+String sqlPaging = sqlPagingBase + " OFFSET " + skip;
+System.out.printf("SQL Paging: %s\n", sqlPaging);
+SqlFieldsQuery sqlFieldsQueryWithPaging = new SqlFieldsQuery(sqlPaging);
+sqlFieldsQueryWithPaging.setPageSize(1024);
+sqlFieldsQueryWithPaging.setLocal(false);
         taskName = String.format("%s - 3-sql-page", stepInfo);
         benchmarkCollector.timed(
             taskName,
             () -> {
-              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQueryWithPaging)) {
-                cursor.spliterator().forEachRemaining(e -> {
-                });
-              }
+try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQueryWithPaging)) {
+  cursor.spliterator().forEachRemaining(e -> {
+  });
+}
             });
 
         SqlFieldsQuery sqlFieldsQuery = new SqlFieldsQuery(sql);
