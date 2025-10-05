@@ -11,9 +11,9 @@ import org.apache.ignite.cache.QueryEntity;
 import org.apache.ignite.cache.QueryIndex;
 import org.apache.ignite.cache.QueryIndexType;
 import org.apache.ignite.configuration.CacheConfiguration;
-import org.jetbrains.annotations.NotNull;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -78,39 +78,59 @@ public class CacheContext {
       }
 
       case PERSON_SQL: {
-        CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
-//        cacheCfg.setIndexedTypes(Integer.class, Person.class);
-        cacheCfg.setStoreKeepBinary(true);
+        var cacheCfgByAnnotation = buildCacheConfigByAnnotation(cacheName);
+        var cacheCfgProgrammatical = buildCacheConfigProgrammatical(cacheName, true, false);
 
-        QueryEntity entity = new QueryEntity();
-        entity.setKeyType(Integer.class.getName());
-        entity.setValueType(Person.class.getName());
-        entity.setTableName("PERSON");
-        entity.setFields(buildFields());
-        entity.setIndexes(buildIndexes());
-        cacheCfg.setQueryEntities(List.of(entity));
-
-        PERSON_SQL.setCache(client.getOrCreateCache(cacheCfg));
+        PERSON_SQL.setCache(client.getOrCreateCache(cacheCfgByAnnotation));
         break;
       }
     }
   }
 
-  private static @NotNull List<QueryIndex> buildIndexes() {
-    LinkedHashMap<String, Boolean> compositeIdxFields = new LinkedHashMap<>();
-    compositeIdxFields.put("field2", true);  // ASC
-    compositeIdxFields.put("field3", true);  // ASC
-    compositeIdxFields.put("field4", true);  // ASC
-    compositeIdxFields.put("field5", true);  // ASC
-    QueryIndex compositeIdx = new QueryIndex(compositeIdxFields, QueryIndexType.SORTED).setName("idx2345");
+  private static CacheConfiguration<Integer, Person> buildCacheConfigByAnnotation(String cacheName) {
+    CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
+    cacheCfg.setStoreKeepBinary(true);
+    cacheCfg.setIndexedTypes(Integer.class, Person.class);
+    return cacheCfg;
+  }
 
-    List<QueryIndex> indexes = List.of(
-        new QueryIndex("field2"),
-        new QueryIndex("field3"),
-        new QueryIndex("field4"),
-        new QueryIndex("field5")
-//        compositeIdx
-    );
+  private static CacheConfiguration<Integer, Person> buildCacheConfigProgrammatical(
+      String cacheName,
+      boolean withSecondaries,
+      boolean withComposite) {
+
+    QueryEntity entity = new QueryEntity();
+    entity.setKeyType(Integer.class.getName());
+    entity.setValueType(Person.class.getName());
+    entity.setTableName("PERSON");
+    entity.setFields(buildFields());
+    entity.setIndexes(buildIndexes(withSecondaries, withComposite));
+
+    CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
+    cacheCfg.setStoreKeepBinary(true);
+    cacheCfg.setQueryEntities(List.of(entity));
+    return cacheCfg;
+  }
+
+  private static List<QueryIndex> buildIndexes(boolean withSecondaries, boolean withComposite) {
+    List<QueryIndex> indexes = new ArrayList();
+
+    if (withSecondaries) {
+      indexes.addAll(List.of(
+          new QueryIndex("field2"),
+          new QueryIndex("field3"),
+          new QueryIndex("field4"),
+          new QueryIndex("field5")));
+    }
+
+    if (withComposite) {
+      LinkedHashMap<String, Boolean> compositeIdxFields = new LinkedHashMap<>();
+      compositeIdxFields.put("field2", true);  // ASC
+      compositeIdxFields.put("field3", true);  // ASC
+      compositeIdxFields.put("field4", true);  // ASC
+      compositeIdxFields.put("field5", true);  // ASC
+      indexes.add(new QueryIndex(compositeIdxFields, QueryIndexType.SORTED).setName("idx2345"));
+    }
 
     return indexes;
   }

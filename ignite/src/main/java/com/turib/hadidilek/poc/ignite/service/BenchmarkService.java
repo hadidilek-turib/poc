@@ -2,6 +2,8 @@ package com.turib.hadidilek.poc.ignite.service;
 
 import com.turib.hadidilek.poc.ignite.config.CacheContext;
 import com.turib.hadidilek.poc.ignite.model.Person;
+import com.turib.hadidilek.poc.ignite.model.PersonDetail;
+import com.turib.hadidilek.poc.ignite.model.PersonType;
 import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.cache.query.ScanQuery;
 import org.apache.ignite.cache.query.SqlFieldsQuery;
@@ -50,10 +52,13 @@ public class BenchmarkService {
           .field3(1000L * (id % 10))
           .field4(BigDecimal.valueOf((id % 100) * 1.5))
           .field5(LocalDate.now().plusDays(id % 100))
-          .field6(LocalDateTime.now().plusDays(id))
-          .field7("field7-" + id)
-          .field8("field8-" + id)
-          .field9("field9-" + id)
+          .field6(PersonType.values()[id % PersonType.values().length])
+          .field7(PersonDetail.builder().field1("detail.field1-" + id).field2("detail.field2-" + id).build())
+          .field8(List.of(
+              PersonDetail.builder().field1("detail-1.field1-" + id).field2("detail-1.field2-" + id).build(),
+              PersonDetail.builder().field1("detail-2.field1-" + id).field2("detail-2.field2-" + id).build()
+          ))
+          .field9(LocalDateTime.now().plusDays(id))
           .field10("field10-" + id)
           .build();
 
