@@ -137,7 +137,7 @@ Person person = Person.builder()
         List scanResults = new ArrayList<>();
 
         ScanQuery<Integer, BinaryObject> scanQuery = new ScanQuery();
-//        scanQuery.setFilter(predicate);
+        scanQuery.setFilter(predicate);
         scanQuery.setPageSize(1024);
         scanQuery.setLocal(false);
         String taskName = String.format("%s - 1-scan", stepInfo);

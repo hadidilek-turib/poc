@@ -23,11 +23,14 @@ import org.springframework.stereotype.Component;
 
 import java.io.Serializable;
 import java.lang.reflect.Field;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -193,18 +196,18 @@ public class CacheContext {
 
     switch (cacheWrapper) {
       case PERSON_SCAN: {
-        ClientCacheConfiguration cacheCfgForThinClient = buildCacheConfigForThinClient(cacheName);
-        CacheConfiguration cacheCfg = new CacheConfiguration<>(cacheName).setStoreKeepBinary(true);
-        PERSON_SCAN.setCache(new ThinToCommonCacheAdapter(thinClient.getOrCreateCache(cacheCfgForThinClient).withKeepBinary()));
+        ClientCacheConfiguration thinCacheCfg = buildCacheConfigForThinClient(cacheName);
+        CacheConfiguration thickCacheCfg = new CacheConfiguration<>(cacheName).setStoreKeepBinary(true);
+        PERSON_SCAN.setCache(new ThickToCommonCacheAdapter(thickClient.getOrCreateCache(thickCacheCfg).withKeepBinary()));
         break;
       }
 
       case PERSON_SQL: {
-        ClientCacheConfiguration cacheCfgForThinClient = buildCacheConfigForThinClientForSql(cacheName);
-        var cacheCfgByAnnotation = buildCacheConfigByAnnotationForSql(cacheName);
-        var cacheCfgProgrammatical = buildCacheConfigProgrammaticalForSql(cacheName, true, false);
+        ClientCacheConfiguration thinCacheCfg = buildCacheConfigForThinClientForSql(cacheName);
+        var thickCacheCfgByAnnotation = buildCacheConfigByAnnotationForSql(cacheName);
+        var thickCacheCfgProgrammatical = buildCacheConfigProgrammaticalForSql(cacheName);
 
-        CommonCache cacheAdapter = new ThinToCommonCacheAdapter(thinClient.getOrCreateCache(cacheCfgForThinClient).withKeepBinary());
+        CommonCache cacheAdapter = new ThickToCommonCacheAdapter(thickClient.getOrCreateCache(thickCacheCfgProgrammatical).withKeepBinary());
         PERSON_SQL.setCache(cacheAdapter);
         break;
       }
@@ -217,6 +220,107 @@ public class CacheContext {
     return clientCacheConfiguration;
   }
 
+  private static CacheConfiguration<Integer, Person> buildCacheConfigByAnnotationForSql(String cacheName) {
+    CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
+    cacheCfg.setStoreKeepBinary(true);
+    cacheCfg.setIndexedTypes(Integer.class, Person.class);
+    return cacheCfg;
+  }
+
+  private static ClientCacheConfiguration buildCacheConfigForThinClientForSql(String cacheName) {
+    ClientCacheConfiguration clientCacheConfiguration = new ClientCacheConfiguration();
+    clientCacheConfiguration.setName(cacheName);
+    clientCacheConfiguration.setSqlSchema(cacheName);
+    clientCacheConfiguration.setQueryEntities(buildtQueryEntities(false));
+    return clientCacheConfiguration;
+  }
+
+  private static CacheConfiguration<Integer, Person> buildCacheConfigProgrammaticalForSql(String cacheName) {
+    CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
+    cacheCfg.setStoreKeepBinary(true);
+    cacheCfg.setQueryEntities(Arrays.asList(buildtQueryEntities(false)));
+    return cacheCfg;
+  }
+
+  private static QueryEntity[] buildtQueryEntities(boolean withComposite) {
+    LinkedHashMap<String, String> fields = new LinkedHashMap<>();
+    List<QueryIndex> indexes = new ArrayList<>();
+
+    for (Field field : Person.class.getDeclaredFields()) {
+      Class<?> type = field.getType();
+      String canonicalName = type.getCanonicalName();
+      if (canonicalName == null) {
+        log.error("Field type is null: {}", canonicalName);
+      }
+
+      if (!isSerializable(field)) {
+        log.error("Field type is not serializable: {}", canonicalName);
+        continue;
+      }
+
+      fields.put(field.getName(), canonicalName);
+      if (IndexableTypes.isIndexable(type)) {
+        indexes.add(new QueryIndex(field.getName()));
+      }
+    }
+
+    if (withComposite) {
+      LinkedHashMap<String, Boolean> compositeIdxFields = new LinkedHashMap<>();
+      compositeIdxFields.put("field2", true);  // ASC
+      compositeIdxFields.put("field3", true);  // ASC
+      compositeIdxFields.put("field4", true);  // ASC
+      compositeIdxFields.put("field5", true);  // ASC
+      indexes.add(new QueryIndex(compositeIdxFields, QueryIndexType.SORTED).setName("idx2345"));
+    }
+
+    QueryEntity queryEntity = new QueryEntity()
+        .setKeyType(Integer.class.getName())
+        .setValueType(Person.class.getName())
+        .setTableName(Person.class.getSimpleName())
+        .setFields(fields)
+        // .setKeyFieldName("field1")
+        .setIndexes(indexes);
+
+    return new QueryEntity[]{queryEntity};
+  }
+
+  public static boolean isSerializable(Field field) {
+    Class<?> type = field.getType();
+    if (Collection.class.isAssignableFrom(type)) {
+      type = getCollectionGenericType(field);
+    }
+
+    return isSerializableType(type);
+  }
+
+  public static boolean isSerializableType(Class<?> type) {
+    if (type.isPrimitive()) {
+      return true;
+    }
+
+    if (type.isArray()) {
+      return isSerializableType(type.getComponentType());
+    }
+
+    return Serializable.class.isAssignableFrom(type);
+  }
+
+  public static Class<?> getCollectionGenericType(Field field) {
+    Type type = field.getGenericType();
+    if (type instanceof ParameterizedType pType) {
+      Type[] typeArgs = pType.getActualTypeArguments();
+      if (typeArgs.length == 1) {
+        Type arg = typeArgs[0];
+        if (arg instanceof Class<?> cls) {
+          return cls;
+        } else if (arg instanceof ParameterizedType nested) {
+          return (Class<?>) nested.getRawType();
+        }
+      }
+    }
+    return Object.class; // fallback
+  }
+
   enum IndexableTypes {
     STRING(String.class),
     INTEGER(Integer.class),
@@ -224,7 +328,6 @@ public class CacheContext {
     BIGDECIMAL(BigDecimal.class),
     LOCALDATE(LocalDate.class),
     LOCALDATETIME(LocalDateTime.class),
-    LIST(List.class),
     ;
 
     @Getter
@@ -241,117 +344,5 @@ public class CacheContext {
 
       return Arrays.stream(values()).map(IndexableTypes::getType).anyMatch(type::equals);
     }
-  }
-
-  public boolean isSerializableType(Class<?> type) {
-    if (type.isPrimitive()) {
-      return true;
-    }
-
-    if (type.isArray()) {
-      return isSerializableType(type.getComponentType());
-    }
-
-    return Serializable.class.isAssignableFrom(type);
-  }
-
-  private ClientCacheConfiguration buildCacheConfigForThinClientForSql(String cacheName) {
-    LinkedHashMap<String, String> fields = new LinkedHashMap<>();
-    List<QueryIndex> indexes = new ArrayList<>();
-
-    for (Field field : Person.class.getDeclaredFields()) {
-      Class<?> type = field.getType();
-      String canonicalName = type.getCanonicalName();
-      if (canonicalName == null) {
-        log.error("Field type is null: {}", canonicalName);
-      }
-
-      if (!isSerializableType(type)) {
-        log.error("Field type is not serializable: {}", canonicalName);
-        continue;
-      }
-
-      fields.put(field.getName(), canonicalName);
-      if (IndexableTypes.isIndexable(type)) {
-        indexes.add(new QueryIndex(field.getName()));
-      }
-    }
-
-    QueryEntity queryEntity = new QueryEntity()
-        .setKeyType(Integer.class.getName())
-        .setValueType(Person.class.getName())
-        .setTableName(Person.class.getSimpleName())
-        .setFields(fields)
-        // .setKeyFieldName("field1")
-        .setIndexes(indexes);
-
-    ClientCacheConfiguration clientCacheConfiguration = new ClientCacheConfiguration();
-    clientCacheConfiguration.setName(cacheName);
-    clientCacheConfiguration.setSqlSchema(cacheName);
-    clientCacheConfiguration.setQueryEntities(queryEntity);
-    return clientCacheConfiguration;
-  }
-
-  private static CacheConfiguration<Integer, Person> buildCacheConfigByAnnotationForSql(String cacheName) {
-    CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
-    cacheCfg.setStoreKeepBinary(true);
-    cacheCfg.setIndexedTypes(Integer.class, Person.class);
-    return cacheCfg;
-  }
-
-  private static CacheConfiguration<Integer, Person> buildCacheConfigProgrammaticalForSql(
-      String cacheName,
-      boolean withSecondaries,
-      boolean withComposite) {
-
-    QueryEntity entity = new QueryEntity();
-    entity.setKeyType(Integer.class.getName());
-    entity.setValueType(Person.class.getName());
-    entity.setTableName("PERSON");
-    entity.setFields(buildFields());
-    entity.setIndexes(buildIndexes(withSecondaries, withComposite));
-
-    CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
-    cacheCfg.setStoreKeepBinary(true);
-    cacheCfg.setQueryEntities(List.of(entity));
-    return cacheCfg;
-  }
-
-  private static List<QueryIndex> buildIndexes(boolean withSecondaries, boolean withComposite) {
-    List<QueryIndex> indexes = new ArrayList();
-
-    if (withSecondaries) {
-      indexes.addAll(List.of(
-          new QueryIndex("field2"),
-          new QueryIndex("field3"),
-          new QueryIndex("field4"),
-          new QueryIndex("field5")));
-    }
-
-    if (withComposite) {
-      LinkedHashMap<String, Boolean> compositeIdxFields = new LinkedHashMap<>();
-      compositeIdxFields.put("field2", true);  // ASC
-      compositeIdxFields.put("field3", true);  // ASC
-      compositeIdxFields.put("field4", true);  // ASC
-      compositeIdxFields.put("field5", true);  // ASC
-      indexes.add(new QueryIndex(compositeIdxFields, QueryIndexType.SORTED).setName("idx2345"));
-    }
-
-    return indexes;
-  }
-
-  private static LinkedHashMap<String, String> buildFields() {
-    LinkedHashMap<String, String> fields = new LinkedHashMap<>();
-    fields.put("field1", "java.lang.Integer");
-    fields.put("field2", "java.lang.String");
-    fields.put("field3", "java.lang.Long");
-    fields.put("field4", "java.math.BigDecimal");
-    fields.put("field5", "java.time.LocalDate");
-    fields.put("field6", "com.turib.hadidilek.poc.ignite.model.PersonType");
-    fields.put("field7", "com.turib.hadidilek.poc.ignite.model.PersonDetail");
-    fields.put("field8", "java.util.List<com.turib.hadidilek.poc.ignite.model.PersonDetail>");
-    fields.put("field9", "java.time.LocalDateTime");
-    fields.put("field10", "java.lang.String");
-    return fields;
   }
 }
