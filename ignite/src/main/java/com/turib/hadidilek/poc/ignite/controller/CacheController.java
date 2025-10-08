@@ -63,7 +63,7 @@ public class CacheController {
     SqlFieldsQuery query = new SqlFieldsQuery("SELECT _key, _val FROM person WHERE field1 = ?").setArgs(id);
     FieldsQueryCursor<List<?>> cursor = cacheContext.getCachePersonSql().query(query);
     List<Object> list = (List<Object>) cursor.iterator().next();
-    return (Person) list.get(1);
+    return ((BinaryObject) list.get(1)).deserialize();
   }
 
   @DeleteMapping(value = "/clear")
@@ -73,6 +73,6 @@ public class CacheController {
 
   @DeleteMapping(value = "/destroy")
   public void destroy(@RequestParam CacheContext.Cache cache) {
-    cache.getCache().destroy();
+    cacheContext.destroy(cache);
   }
 }

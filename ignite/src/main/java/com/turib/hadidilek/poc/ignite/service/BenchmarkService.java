@@ -46,23 +46,23 @@ public class BenchmarkService {
     stopWatch.start("populate");
     int totalCount = startKey + itemCount;
     for (int id = startKey; id < totalCount; id++) {
-      Person person = Person.builder()
-          .field1(id)
-          .field2("field2-" + id % 10)
-          .field3(1000L * (id % 10))
-          .field4(BigDecimal.valueOf((id % 100) * 1.5))
-          .field5(LocalDate.now().plusDays(id % 100))
-          .field6(PersonType.values()[id % PersonType.values().length])
-          .field7(PersonDetail.builder().field1("detail.field1-" + id).field2("detail.field2-" + id).build())
-          .field8(List.of(
-              PersonDetail.builder().field1("detail-1.field1-" + id).field2("detail-1.field2-" + id).build(),
-              PersonDetail.builder().field1("detail-2.field1-" + id).field2("detail-2.field2-" + id).build()
-          ))
-          .field9(LocalDateTime.now().plusDays(id))
-          .field10("field10-" + id)
-          .build();
+Person person = Person.builder()
+    .field1(id)
+    .field2("field2-" + id % 10)
+    .field3(1000L * (id % 10))
+    .field4(BigDecimal.valueOf((id % 100) * 1.5))
+    .field5(LocalDate.now().plusDays(id % 100))
+    .field6(PersonType.values()[id % PersonType.values().length])
+    .field7(PersonDetail.builder().field1("detail.field1-" + id).field2("detail.field2-" + id).build())
+    .field8(List.of(
+        PersonDetail.builder().field1("detail-1.field1-" + id).field2("detail-1.field2-" + id).build(),
+        PersonDetail.builder().field1("detail-2.field1-" + id).field2("detail-2.field2-" + id).build()
+    ))
+    .field9(LocalDateTime.now().plusDays(id))
+    .field10("field10-" + id)
+    .build();
 
-      BinaryObject binaryObject = cacheContext.getClient().binary().builder("Person")
+      BinaryObject binaryObject = cacheContext.getThickClient().binary().builder("Person")
           .setField("field1", person.getField1())
           .setField("field2", person.getField2())
           .setField("field3", person.getField3())
@@ -137,7 +137,7 @@ public class BenchmarkService {
         List scanResults = new ArrayList<>();
 
         ScanQuery<Integer, BinaryObject> scanQuery = new ScanQuery();
-        scanQuery.setFilter(predicate);
+//        scanQuery.setFilter(predicate);
         scanQuery.setPageSize(1024);
         scanQuery.setLocal(false);
         String taskName = String.format("%s - 1-scan", stepInfo);
@@ -177,7 +177,7 @@ public class BenchmarkService {
         benchmarkCollector.timed(
             taskName,
             () -> {
-              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQueryWithPaging)) {
+              try (var cursor = PERSON_SQL.getCache().withKeepBinary().query(sqlFieldsQueryWithPaging)) {
                 cursor.spliterator().forEachRemaining(e -> {
                 });
               }
@@ -190,7 +190,7 @@ public class BenchmarkService {
         benchmarkCollector.timed(
             taskName,
             () -> {
-              try (var cursor = PERSON_SQL.getCache().query(sqlFieldsQuery)) {
+              try (var cursor = PERSON_SQL.getCache().withKeepBinary().query(sqlFieldsQuery)) {
                 List all = cursor.getAll();
                 System.out.printf("SQL count: %d\n", all.size());
                 all.stream()

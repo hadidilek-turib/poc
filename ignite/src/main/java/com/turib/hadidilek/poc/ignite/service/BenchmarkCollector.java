@@ -17,6 +17,8 @@ public class BenchmarkCollector {
     try {
       log.info("{} -> started... ", taskName);
       runnable.run();
+    } catch (Exception e) {
+      log.error("Operation failed.", e);
     } finally {
       stopWatch.stop();
       log.info("ended in {} ms.\n", stopWatch.getLastTaskTimeMillis());
@@ -28,6 +30,9 @@ public class BenchmarkCollector {
     try {
       log.info("{} -> started... ", taskName);
       return callable.call();
+    } catch (Exception e) {
+      log.error("Operation failed.", e);
+      return null;
     } finally {
       stopWatch.stop();
       log.info("ended in {} ms.\n", stopWatch.getLastTaskTimeMillis());

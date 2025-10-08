@@ -2,7 +2,6 @@ package com.turib.hadidilek.poc.ignite.config;
 
 import org.apache.ignite.Ignite;
 import org.apache.ignite.Ignition;
-import org.apache.ignite.cache.query.SqlFieldsQuery;
 import org.apache.ignite.client.IgniteClient;
 import org.apache.ignite.configuration.ClientConfiguration;
 import org.apache.ignite.configuration.IgniteConfiguration;
@@ -13,8 +12,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.List;
-
-import static com.turib.hadidilek.poc.ignite.config.CacheContext.Cache.PERSON_SQL;
 
 @Configuration
 public class IgniteConfig {
@@ -48,32 +45,13 @@ public class IgniteConfig {
     return client;
   }
 
-  //  @Bean(destroyMethod = "close")
+  @Bean(destroyMethod = "close")
 //  @DependsOn("igniteServer")
   public IgniteClient igniteThinClient() {
     ClientConfiguration clientCfg = new ClientConfiguration().setAddresses("127.0.0.1:10800");
-    IgniteClient igniteClient = Ignition.startClient(clientCfg);
+    IgniteClient client = Ignition.startClient(clientCfg);
+    System.out.println("Thın client started.");
 
-//    ClientCacheConfiguration clientCacheConfiguration = new ClientCacheConfiguration();
-//    clientCacheConfiguration.setName(PERSON_CACHE);
-//    clientCacheConfiguration.setSqlSchema(PERSON_CACHE);
-
-//    ClientCache<Integer, Person> cache = igniteClient.getOrCreateCache(PERSON_CACHE);
-    igniteClient.query(new SqlFieldsQuery(
-        "CREATE TABLE IF NOT EXISTS Person (" +
-            " id LONG PRIMARY KEY, " +
-            " name VARCHAR " +
-            ") WITH \"CACHE_NAME=? \""
-    ).setArgs(PERSON_SQL.name())).getAll();
-
-    igniteClient.query(new SqlFieldsQuery(
-        "CREATE INDEX IF NOT EXISTS idx_id ON Person(id)"
-    )).getAll();
-
-    igniteClient.query(new SqlFieldsQuery(
-        "CREATE INDEX IF NOT EXISTS idx_person_name ON Person(name)"
-    )).getAll();
-
-    return igniteClient;
+    return client;
   }
 }

@@ -4,24 +4,134 @@ import com.turib.hadidilek.poc.ignite.model.Person;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.ignite.Ignite;
 import org.apache.ignite.IgniteCache;
 import org.apache.ignite.binary.BinaryObject;
 import org.apache.ignite.cache.QueryEntity;
 import org.apache.ignite.cache.QueryIndex;
 import org.apache.ignite.cache.QueryIndexType;
+import org.apache.ignite.cache.query.FieldsQueryCursor;
+import org.apache.ignite.cache.query.Query;
+import org.apache.ignite.cache.query.QueryCursor;
+import org.apache.ignite.cache.query.SqlFieldsQuery;
+import org.apache.ignite.client.ClientCache;
+import org.apache.ignite.client.ClientCacheConfiguration;
+import org.apache.ignite.client.IgniteClient;
 import org.apache.ignite.configuration.CacheConfiguration;
 import org.springframework.stereotype.Component;
 
+import java.io.Serializable;
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 
 import static com.turib.hadidilek.poc.ignite.config.CacheContext.Cache.PERSON_SCAN;
 import static com.turib.hadidilek.poc.ignite.config.CacheContext.Cache.PERSON_SQL;
 
+@Slf4j
 @Component
 public class CacheContext {
+
+  public interface CommonCache<K, V> {
+
+    V get(K id);
+
+    void put(K id, V binaryObject);
+
+    QueryCursor<List<?>> query(Query qry);
+
+    FieldsQueryCursor<List<?>> query(SqlFieldsQuery query);
+
+    void clear();
+
+    CommonCache withKeepBinary();
+  }
+
+  public class ThickToCommonCacheAdapter<K, V> implements CommonCache<K, V> {
+
+    private IgniteCache<K, V> cache;
+
+    public ThickToCommonCacheAdapter(IgniteCache<K, V> cache) {
+      this.cache = cache;
+    }
+
+    @Override
+    public V get(K id) {
+      return cache.get(id);
+    }
+
+    @Override
+    public void put(K key, V value) {
+      cache.put(key, value);
+    }
+
+    @Override
+    public QueryCursor<List<?>> query(Query query) {
+      return cache.query(query);
+    }
+
+    @Override
+    public FieldsQueryCursor<List<?>> query(SqlFieldsQuery query) {
+      return cache.query(query);
+    }
+
+    @Override
+    public void clear() {
+      cache.clear();
+    }
+
+    @Override
+    public CommonCache withKeepBinary() {
+      cache = cache.withKeepBinary();
+      return this;
+    }
+  }
+
+  public class ThinToCommonCacheAdapter<K, V> implements CommonCache<K, V> {
+
+    private ClientCache<K, V> cache;
+
+    public ThinToCommonCacheAdapter(ClientCache<K, V> cache) {
+      this.cache = cache;
+    }
+
+    @Override
+    public V get(K id) {
+      return cache.get(id);
+    }
+
+    @Override
+    public void put(K key, V value) {
+      cache.put(key, value);
+    }
+
+    @Override
+    public QueryCursor<List<?>> query(Query query) {
+      return cache.query(query);
+    }
+
+    @Override
+    public FieldsQueryCursor<List<?>> query(SqlFieldsQuery query) {
+      return cache.query(query);
+    }
+
+    @Override
+    public void clear() {
+      cache.clear();
+    }
+
+    @Override
+    public CommonCache withKeepBinary() {
+      cache = cache.withKeepBinary();
+      return this;
+    }
+  }
 
   public enum Cache {
     PERSON_SCAN(null),
@@ -29,18 +139,22 @@ public class CacheContext {
 
     @Getter
     @Setter
-    private IgniteCache cache;
+    private CommonCache cache;
 
-    Cache(IgniteCache cache) {
+    Cache(CommonCache cache) {
       this.cache = cache;
     }
   }
 
   @Getter
-  private Ignite client;
+  private final Ignite thickClient;
 
-  public CacheContext(Ignite client) {
-    this.client = client;
+  @Getter
+  private final IgniteClient thinClient;
+
+  public CacheContext(Ignite thickClient, IgniteClient thinClient) {
+    this.thickClient = thickClient;
+    this.thinClient = thinClient;
   }
 
   @PostConstruct
@@ -48,11 +162,11 @@ public class CacheContext {
     resetAll();
   }
 
-  public IgniteCache<Integer, BinaryObject> getCachePersonScan() {
+  public CommonCache<Integer, BinaryObject> getCachePersonScan() {
     return PERSON_SCAN.getCache();
   }
 
-  public IgniteCache<Integer, Person> getCachePersonSql() {
+  public CommonCache<Integer, Person> getCachePersonSql() {
     return PERSON_SQL.getCache();
   }
 
@@ -62,39 +176,131 @@ public class CacheContext {
     }
   }
 
+  public void destroy(Cache cacheWrapper) {
+    String cacheName = cacheWrapper.name();
+    IgniteCache cache = thickClient.cache(cacheName);
+    if (cache != null) {
+      cache.destroy();
+    }
+  }
+
   public void reset(Cache cacheWrapper) {
     String cacheName = cacheWrapper.name();
-    IgniteCache cache = client.cache(cacheName);
+    IgniteCache cache = thickClient.cache(cacheName);
     if (cache != null) {
       cache.destroy();
     }
 
     switch (cacheWrapper) {
       case PERSON_SCAN: {
-        CacheConfiguration<Integer, BinaryObject> cacheCfg = new CacheConfiguration<>(cacheName);
-        cacheCfg.setStoreKeepBinary(true);
-        PERSON_SCAN.setCache(client.getOrCreateCache(cacheCfg));
+        ClientCacheConfiguration cacheCfgForThinClient = buildCacheConfigForThinClient(cacheName);
+        CacheConfiguration cacheCfg = new CacheConfiguration<>(cacheName).setStoreKeepBinary(true);
+        PERSON_SCAN.setCache(new ThinToCommonCacheAdapter(thinClient.getOrCreateCache(cacheCfgForThinClient).withKeepBinary()));
         break;
       }
 
       case PERSON_SQL: {
-        var cacheCfgByAnnotation = buildCacheConfigByAnnotation(cacheName);
-        var cacheCfgProgrammatical = buildCacheConfigProgrammatical(cacheName, true, false);
+        ClientCacheConfiguration cacheCfgForThinClient = buildCacheConfigForThinClientForSql(cacheName);
+        var cacheCfgByAnnotation = buildCacheConfigByAnnotationForSql(cacheName);
+        var cacheCfgProgrammatical = buildCacheConfigProgrammaticalForSql(cacheName, true, false);
 
-        PERSON_SQL.setCache(client.getOrCreateCache(cacheCfgByAnnotation));
+        CommonCache cacheAdapter = new ThinToCommonCacheAdapter(thinClient.getOrCreateCache(cacheCfgForThinClient).withKeepBinary());
+        PERSON_SQL.setCache(cacheAdapter);
+
         break;
       }
     }
   }
 
-  private static CacheConfiguration<Integer, Person> buildCacheConfigByAnnotation(String cacheName) {
+  private ClientCacheConfiguration buildCacheConfigForThinClient(String cacheName) {
+    ClientCacheConfiguration clientCacheConfiguration = new ClientCacheConfiguration();
+    clientCacheConfiguration.setName(cacheName);
+    return clientCacheConfiguration;
+  }
+
+  enum IndexableTypes {
+    STRING(String.class),
+    INTEGER(Integer.class),
+    LONG(Long.class),
+    BIGDECIMAL(BigDecimal.class),
+    LOCALDATE(LocalDate.class),
+    LOCALDATETIME(LocalDateTime.class),
+    LIST(List.class),
+    ;
+
+    @Getter
+    private final Class<?> type;
+
+    IndexableTypes(Class<?> type) {
+      this.type = type;
+    }
+
+    public static boolean isIndexable(Class<?> type) {
+      if (type.isPrimitive()) {
+        return true;
+      }
+
+      return Arrays.stream(values()).map(IndexableTypes::getType).anyMatch(type::equals);
+    }
+  }
+
+  public boolean isSerializableType(Class<?> type) {
+    if (type.isPrimitive()) {
+      return true;
+    }
+
+    if (type.isArray()) {
+      return isSerializableType(type.getComponentType());
+    }
+
+    return Serializable.class.isAssignableFrom(type);
+  }
+
+  private ClientCacheConfiguration buildCacheConfigForThinClientForSql(String cacheName) {
+    LinkedHashMap<String, String> fields = new LinkedHashMap<>();
+    List<QueryIndex> indexes = new ArrayList<>();
+
+    for (Field field : Person.class.getDeclaredFields()) {
+      Class<?> type = field.getType();
+      String canonicalName = type.getCanonicalName();
+      if (canonicalName == null) {
+        log.error("Field type is null: {}", canonicalName);
+      }
+
+      if (!isSerializableType(type)) {
+        log.error("Field type is not serializable: {}", canonicalName);
+        continue;
+      }
+
+      fields.put(field.getName(), canonicalName);
+      if (IndexableTypes.isIndexable(type)) {
+        indexes.add(new QueryIndex(field.getName()));
+      }
+    }
+
+    QueryEntity queryEntity = new QueryEntity()
+        .setKeyType(Integer.class.getName())
+        .setValueType(Person.class.getName())
+        .setTableName(Person.class.getSimpleName())
+        .setFields(fields)
+        // .setKeyFieldName("field1")
+        .setIndexes(indexes);
+
+    ClientCacheConfiguration clientCacheConfiguration = new ClientCacheConfiguration();
+    clientCacheConfiguration.setName(cacheName);
+    clientCacheConfiguration.setSqlSchema(cacheName);
+    clientCacheConfiguration.setQueryEntities(queryEntity);
+    return clientCacheConfiguration;
+  }
+
+  private static CacheConfiguration<Integer, Person> buildCacheConfigByAnnotationForSql(String cacheName) {
     CacheConfiguration<Integer, Person> cacheCfg = new CacheConfiguration<>(cacheName);
     cacheCfg.setStoreKeepBinary(true);
     cacheCfg.setIndexedTypes(Integer.class, Person.class);
     return cacheCfg;
   }
 
-  private static CacheConfiguration<Integer, Person> buildCacheConfigProgrammatical(
+  private static CacheConfiguration<Integer, Person> buildCacheConfigProgrammaticalForSql(
       String cacheName,
       boolean withSecondaries,
       boolean withComposite) {
@@ -142,10 +348,10 @@ public class CacheContext {
     fields.put("field3", "java.lang.Long");
     fields.put("field4", "java.math.BigDecimal");
     fields.put("field5", "java.time.LocalDate");
-    fields.put("field6", "java.time.LocalDateTime");
-    fields.put("field7", "java.lang.String");
-    fields.put("field8", "java.lang.String");
-    fields.put("field9", "java.lang.String");
+    fields.put("field6", "com.turib.hadidilek.poc.ignite.model.PersonType");
+    fields.put("field7", "com.turib.hadidilek.poc.ignite.model.PersonDetail");
+    fields.put("field8", "java.util.List<com.turib.hadidilek.poc.ignite.model.PersonDetail>");
+    fields.put("field9", "java.time.LocalDateTime");
     fields.put("field10", "java.lang.String");
     return fields;
   }
