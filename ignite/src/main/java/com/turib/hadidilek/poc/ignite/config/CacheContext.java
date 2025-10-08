@@ -207,7 +207,7 @@ public class CacheContext {
         var thickCacheCfgByAnnotation = buildCacheConfigByAnnotationForSql(cacheName);
         var thickCacheCfgProgrammatical = buildCacheConfigProgrammaticalForSql(cacheName);
 
-        CommonCache cacheAdapter = new ThickToCommonCacheAdapter(thickClient.getOrCreateCache(thickCacheCfgProgrammatical).withKeepBinary());
+        CommonCache cacheAdapter = new ThinToCommonCacheAdapter(thinClient.getOrCreateCache(thinCacheCfg).withKeepBinary());
         PERSON_SQL.setCache(cacheAdapter);
         break;
       }
