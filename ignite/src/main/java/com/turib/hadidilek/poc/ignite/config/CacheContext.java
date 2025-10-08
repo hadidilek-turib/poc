@@ -206,7 +206,6 @@ public class CacheContext {
 
         CommonCache cacheAdapter = new ThinToCommonCacheAdapter(thinClient.getOrCreateCache(cacheCfgForThinClient).withKeepBinary());
         PERSON_SQL.setCache(cacheAdapter);
-
         break;
       }
     }
